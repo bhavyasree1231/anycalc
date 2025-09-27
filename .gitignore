@@ -1,0 +1,7 @@
+calc
+calc.tab.c
+calc.tab.h
+lex.yy.c
+__pycache__/
+.DS_Store
+logs/
