@@ -1,6 +1,5 @@
-# core/evaluator.py
 from __future__ import annotations
-import operator, re, shutil, subprocess
+import math, operator, re, shutil, subprocess
 from typing import List
 
 class EvalError(Exception): pass
@@ -9,7 +8,7 @@ def evaluate(expr: str) -> str:
     expr = expr.strip()
     if not expr:
         return ""
-    # If you later add a native binary at ./bin/anycalc, this will prefer it:
+    # Prefer native CLI at ./bin/anycalc if you add one later
     native = shutil.which("./bin/anycalc")
     if native:
         try:
@@ -18,11 +17,11 @@ def evaluate(expr: str) -> str:
         except subprocess.CalledProcessError as e:
             raise EvalError(e.output.strip() or "native evaluation error")
         except Exception:
-            pass  # fall back below
+            pass  # fall back to Python evaluator
     return str(_fallback_eval(expr))
 
-# ---- Python fallback (supports + - * / % ^, floats, unary minus, ^ right-assoc) ----
-
+# ---- Scientific fallback (floats, unary -, + - * / % ^, funcs, constants) ----
+# Operators: precedence, function, associativity
 OPS = {
     "+": (1, operator.add, "L"),
     "-": (1, operator.sub, "L"),
@@ -32,25 +31,34 @@ OPS = {
     "^": (3, operator.pow, "R"),  # right-associative
 }
 
-NUM = re.compile(r"\d+(?:\.\d+)?")
+# Trig functions expect DEGREES
+def _sin_deg(x): return math.sin(math.radians(x))
+def _cos_deg(x): return math.cos(math.radians(x))
+def _tan_deg(x): return math.tan(math.radians(x))
+
+FUNCS = {
+    "sin": _sin_deg,     # degrees
+    "cos": _cos_deg,     # degrees
+    "tan": _tan_deg,     # degrees
+    "log": math.log,     # natural log
+    "log10": math.log10, # base-10 log
+    "sqrt": math.sqrt,
+    "exp": math.exp,
+    "abs": abs,
+}
+
+CONSTS = {"pi": math.pi, "e": math.e}
+
+TOKEN_RE = re.compile(r"\d+(?:\.\d+)?|[A-Za-z_][A-Za-z0-9_]*|[()+\-*/%^]")
 
 def _tokenize(s: str) -> List[str]:
+    raw = TOKEN_RE.findall(s)
     tokens: List[str] = []
-    i = 0
-    while i < len(s):
-        c = s[i]
-        if c.isspace():
-            i += 1; continue
-        if c in "+-*/%^()":
-            # unary minus => insert 0 before '-'
-            if c == "-" and (len(tokens) == 0 or tokens[-1] in OPS or tokens[-1] == "("):
-                tokens.append("0")
-            tokens.append(c)
-            i += 1; continue
-        m = NUM.match(s, i)
-        if m:
-            tokens.append(m.group(0)); i = m.end(); continue
-        raise EvalError(f"invalid character at {i}: {c!r}")
+    for i, t in enumerate(raw):
+        # unary minus
+        if t == "-" and (i == 0 or raw[i-1] in OPS or raw[i-1] == "("):
+            tokens.append("0")
+        tokens.append(t)
     return tokens
 
 def _to_rpn(tokens: List[str]) -> List[str]:
@@ -66,23 +74,29 @@ def _to_rpn(tokens: List[str]) -> List[str]:
                 else:
                     break
             stack.append(t)
+        elif t in FUNCS:
+            stack.append(t)
+        elif t in CONSTS or t[0].isdigit():
+            out.append(t)
         elif t == "(":
             stack.append(t)
         elif t == ")":
             while stack and stack[-1] != "(":
                 out.append(stack.pop())
             if not stack: raise EvalError("mismatched parentheses")
-            stack.pop()
+            stack.pop()  # pop '('
+            if stack and stack[-1] in FUNCS:
+                out.append(stack.pop())
         else:
-            out.append(t)
+            raise EvalError(f"unknown token {t}")
     while stack:
         top = stack.pop()
         if top in ("(", ")"): raise EvalError("mismatched parentheses")
         out.append(top)
     return out
 
-def _fallback_eval(s: str) -> float:
-    tokens = _tokenize(s)
+def _fallback_eval(expr: str) -> float:
+    tokens = _tokenize(expr)
     rpn = _to_rpn(tokens)
     st: List[float] = []
     for t in rpn:
@@ -94,6 +108,12 @@ def _fallback_eval(s: str) -> float:
                 st.append(fn(a, b))
             except ZeroDivisionError:
                 raise EvalError("division by zero")
+        elif t in FUNCS:
+            if not st: raise EvalError("syntax error")
+            a = st.pop()
+            st.append(FUNCS[t](a))
+        elif t in CONSTS:
+            st.append(CONSTS[t])
         else:
             st.append(float(t))
     if len(st) != 1:

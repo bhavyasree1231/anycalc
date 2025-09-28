@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>anycalc</title>
+  <style>
+    :root { font-family: system-ui, sans-serif; }
+    body { margin:0; display:grid; place-items:center; min-height:100vh; background:#0b0c0f; color:#e6e6e6; }
+    .wrap { width:min(520px,92vw); }
+    .display { background:#151821; padding:16px; border-radius:16px; margin-bottom:14px; font-size:1.25rem; display:flex; align-items:center; justify-content:space-between; }
+    .display input { width:100%; border:none; background:transparent; color:#e6e6e6; font-size:1.25rem; outline:none; }
+    .result { opacity:.8; margin-left:12px; }
+    .grid { display:grid; grid-template-columns: repeat(4, 1fr); gap:10px; }
+    button { padding:14px; border:none; border-radius:14px; background:#1e2433; color:#e6e6e6; font-size:1.1rem; cursor:pointer; }
+    button.op { background:#25314a; }
+    button.equals { background:#3057ff; color:white; font-weight:600; }
+    button:active { transform: scale(0.98); }
+    .row { display:grid; grid-template-columns: 2fr 1fr 1fr; gap:10px; margin-top:10px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="display">
+      <input id="expr" placeholder="Type or tap… e.g. sin(30)+sqrt(16)/2" autofocus />
+      <div id="res" class="result"></div>
+    </div>
+
+    <!-- Numeric/ops keypad -->
+    <div class="grid">
+      <button data-k="7">7</button>
+      <button data-k="8">8</button>
+      <button data-k="9">9</button>
+      <button class="op" data-k="/">÷</button>
+
+      <button data-k="4">4</button>
+      <button data-k="5">5</button>
+      <button data-k="6">6</button>
+      <button class="op" data-k="*">×</button>
+
+      <button data-k="1">1</button>
+      <button data-k="2">2</button>
+      <button data-k="3">3</button>
+      <button class="op" data-k="-">−</button>
+
+      <button data-k="0">0</button>
+      <button data-k=".">.</button>
+      <button class="op" data-k="^">^</button>
+      <button class="op" data-k="+">+</button>
+    </div>
+
+    <!-- Scientific row -->
+    <div class="grid" style="margin-top:10px">
+      <button class="op" data-k="sin(">sin</button>
+      <button class="op" data-k="cos(">cos</button>
+      <button class="op" data-k="tan(">tan</button>
+      <button class="op" data-k="sqrt(">√</button>
+
+      <button class="op" data-k="log(">ln</button>
+      <button class="op" data-k="log10(">log10</button>
+      <button class="op" data-k="pi">π</button>
+      <button class="op" data-k="e">e</button>
+    </div>
+
+    <div class="row">
+      <button id="clear">C</button>
+      <button id="back" class="op">⌫</button>
+      <button id="eq" class="equals">=</button>
+    </div>
+  </div>
+
+  <script>
+    const expr = document.getElementById("expr");
+    const res  = document.getElementById("res");
+    const btns = Array.from(document.querySelectorAll("button[data-k]"));
+    const eq   = document.getElementById("eq");
+    const clear= document.getElementById("clear");
+    const back = document.getElementById("back");
+
+    function append(k){ expr.value += k; res.textContent = ""; }
+    btns.forEach(b => b.addEventListener("click", () => append(b.dataset.k)));
+    clear.addEventListener("click", () => { expr.value = ""; res.textContent = ""; });
+    back.addEventListener("click", () => { expr.value = expr.value.slice(0, -1); });
+
+    async function evaluate(){
+      const body = { expr: expr.value };
+      res.textContent = "…";
+      try {
+        const r = await fetch("/api/eval", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body)
+        });
+        const data = await r.json();
+        if (data.ok) res.textContent = data.result;
+        else res.textContent = data.error || "Error";
+      } catch {
+        res.textContent = "Network error";
+      }
+    }
+
+    eq.addEventListener("click", evaluate);
+    expr.addEventListener("keydown", (e) => { if (e.key === "Enter") evaluate(); });
+  </script>
+</body>
+</html>
+

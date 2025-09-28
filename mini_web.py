@@ -25,8 +25,8 @@ def eval_api():
     except EvalError as e:
         logger.log_runtime(input_str=expr, output_str="", error=str(e))
         return jsonify({"ok": False, "error": str(e)}), 400
-    except Exception as e:
-        logger.log_runtime(input_str=expr, output_str="", error=str(e))
+    except Exception:
+        logger.log_runtime(input_str=expr, output_str="", error="internal error")
         return jsonify({"ok": False, "error": "internal error"}), 500
 
 if __name__ == "__main__":
